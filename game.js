@@ -115,11 +115,14 @@ let alertTimer = 0;
 
 const pulses = [];
 const directionalPings = [];
+const memoryTrail = [];
+let trailSampleTimer = 0;
 const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
 const MATTE_FADE_SPEED = 1.35; // matte tiles fade faster than normal walls
+const MEMORY_FADE_SPEED = 0.045; // slow decay for HUD memory map
 const PULSE_COOLDOWN_DURATION = 1.8; // seconds
 const PING_COOLDOWN_DURATION = 1.5; // seconds
 const PING_RANGE = 420;
@@ -320,6 +323,7 @@ function loadLevel(index) {
   walls = [...boundaryWalls, ...level.walls].map((w) => ({
     ...w,
     alpha: 0,
+    memoryAlpha: 0,
     isOpen: false,
   }));
   sensors = (level.sensors || []).map((s) => ({
@@ -339,6 +343,8 @@ function loadLevel(index) {
   pingCooldown = 0;
   pulses.length = 0;
   directionalPings.length = 0;
+  memoryTrail.length = 0;
+  trailSampleTimer = 0;
 }
 
 function raycastRectWithNormal(ox, oy, dx, dy, rect) {
@@ -423,6 +429,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY, isWideScan = false) {
 
     if (closest.wall) {
       closest.wall.alpha = 1;
+      closest.wall.memoryAlpha = 1;
       if (!closest.wall.isMatte) {
         playEchoSound(closest.dist);
       }
@@ -453,6 +460,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY, isWideScan = false) {
 
       if (bounceClosest.wall) {
         bounceClosest.wall.alpha = 1;
+        bounceClosest.wall.memoryAlpha = 1;
       }
     }
   }
@@ -608,6 +616,22 @@ function update(dt) {
       const fadeSpeed = wall.isMatte ? MATTE_FADE_SPEED : WALL_FADE_SPEED;
       wall.alpha = Math.max(0, wall.alpha - fadeSpeed * dt);
     }
+    if (wall.memoryAlpha > 0) {
+      wall.memoryAlpha = Math.max(0, wall.memoryAlpha - MEMORY_FADE_SPEED * dt);
+    }
+  }
+
+  // Record decaying player memory trail
+  trailSampleTimer += dt;
+  if ((moveX !== 0 || moveY !== 0) && trailSampleTimer >= 0.08) {
+    trailSampleTimer = 0;
+    memoryTrail.push({ x: player.x, y: player.y, alpha: 0.7 });
+  }
+  for (let i = memoryTrail.length - 1; i >= 0; i--) {
+    memoryTrail[i].alpha -= 0.06 * dt;
+    if (memoryTrail[i].alpha <= 0) {
+      memoryTrail.splice(i, 1);
+    }
   }
 
   if (exitZone.alpha > 0) {
@@ -669,6 +693,7 @@ function update(dt) {
       if (!hit.triggered && pulse.radius >= hit.dist) {
         hit.triggered = true;
         hit.wall.alpha = 1;
+        hit.wall.memoryAlpha = 1;
         if (nowMs - pulse.lastEchoTime > 65) {
           pulse.lastEchoTime = nowMs;
           playEchoSound(hit.dist);
@@ -846,6 +871,40 @@ function draw() {
 
   ctx.fillStyle = "#cfd8e3";
   ctx.fillText("PULSE", pulseBarX + barW + 8, barY + 12);
+
+  // Draw decaying memory minimap in top-right corner
+  const mapScale = 0.2;
+  const mapW = canvas.width * mapScale;
+  const mapH = canvas.height * mapScale;
+  const mapX = canvas.width - mapW - 28;
+  const mapY = 28;
+
+  ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+  ctx.fillRect(mapX, mapY, mapW, mapH);
+  ctx.strokeStyle = "rgba(79, 209, 197, 0.3)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+  for (const wall of walls) {
+    if (wall.memoryAlpha <= 0) continue;
+    ctx.fillStyle = `rgba(79, 209, 197, ${wall.memoryAlpha * 0.45})`;
+    ctx.fillRect(
+      mapX + wall.x * mapScale,
+      mapY + wall.y * mapScale,
+      Math.max(1, wall.w * mapScale),
+      Math.max(1, wall.h * mapScale)
+    );
+  }
+
+  for (const pt of memoryTrail) {
+    ctx.fillStyle = `rgba(129, 230, 217, ${pt.alpha * 0.5})`;
+    ctx.fillRect(mapX + pt.x * mapScale - 1, mapY + pt.y * mapScale - 1, 2, 2);
+  }
+
+  ctx.fillStyle = "#4fd1c5";
+  ctx.beginPath();
+  ctx.arc(mapX + player.x * mapScale, mapY + player.y * mapScale, 2.2, 0, Math.PI * 2);
+  ctx.fill();
 
   if (alertTimer > 0) {
     ctx.fillStyle = "rgba(245, 101, 101, 0.25)";
