@@ -89,10 +89,12 @@ const PULSE_COOLDOWN_DURATION = 1.8; // seconds
 const PING_COOLDOWN_DURATION = 1.5; // seconds
 const PING_RANGE = 420;
 const PING_BOUNCE_RANGE = 240;
+const WIN_OVERLAY_DURATION = 1.4; // seconds
 
 let pulseCooldown = 0;
 let pingCooldown = 0;
 let won = false;
+let winTimer = 0;
 let audioCtx = null;
 
 function getAudioContext() {
@@ -276,6 +278,7 @@ function loadLevel(index) {
   walls = [...boundaryWalls, ...level.walls].map((w) => ({ ...w, alpha: 0 }));
 
   won = false;
+  winTimer = 0;
   pulseCount = 0;
   pulseCooldown = 0;
   pingCooldown = 0;
@@ -442,7 +445,17 @@ function resolveCircleRectCollision(circle, rect) {
 }
 
 function update(dt) {
-  if (won) return;
+  if (won) {
+    winTimer -= dt;
+    if (winTimer <= 0) {
+      if (currentLevelIndex + 1 < levels.length) {
+        loadLevel(currentLevelIndex + 1);
+      } else {
+        loadLevel(0);
+      }
+    }
+    return;
+  }
 
   if (pulseCooldown > 0) {
     pulseCooldown = Math.max(0, pulseCooldown - dt);
@@ -526,6 +539,7 @@ function update(dt) {
   const dy = player.y - closestY;
   if (dx * dx + dy * dy <= player.radius * player.radius) {
     won = true;
+    winTimer = WIN_OVERLAY_DURATION;
     exitZone.alpha = 1;
   }
 }
@@ -653,8 +667,8 @@ function draw() {
     ctx.font = "16px system-ui, sans-serif";
     const nextPrompt =
       currentLevelIndex + 1 < levels.length
-        ? "Press Space or Enter for next phase  ·  R to restart"
-        : "Press R to restart";
+        ? `Unlocking ${levels[currentLevelIndex + 1].name}...`
+        : "All phases complete! Restarting...";
     ctx.fillText(nextPrompt, canvas.width / 2, canvas.height / 2 + 24);
   }
 }
