@@ -57,6 +57,7 @@ const levels = [
       { x: 420, y: 240, w: 24, h: 240 },
       { x: 300, y: 460, w: 300, h: 24 },
       { x: 580, y: 120, w: 24, h: 220 },
+      { x: 580, y: 340, w: 24, h: 120, isGate: true, gatePeriod: 4.0, gateOpenRatio: 0.45, gateTimer: 0 },
     ],
   },
   {
@@ -302,7 +303,11 @@ function loadLevel(index) {
   player.x = level.playerStart.x;
   player.y = level.playerStart.y;
   exitZone = { ...level.exitZone, alpha: 0 };
-  walls = [...boundaryWalls, ...level.walls].map((w) => ({ ...w, alpha: 0 }));
+  walls = [...boundaryWalls, ...level.walls].map((w) => ({
+    ...w,
+    alpha: 0,
+    isOpen: false,
+  }));
 
   won = false;
   winTimer = 0;
@@ -364,6 +369,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
 
     let closest = { dist: PING_RANGE, wall: null, nx: 0, ny: 0 };
     for (const wall of walls) {
+      if (wall.isGate && wall.isOpen) continue;
       const hit = raycastRectWithNormal(ox, oy, dx, dy, wall);
       if (hit && hit.dist < closest.dist) {
         closest = { dist: hit.dist, wall, nx: hit.nx, ny: hit.ny };
@@ -388,6 +394,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
       const bounceOy = hitY + closest.ny * 0.5;
 
       for (const wall of walls) {
+        if (wall.isGate && wall.isOpen) continue;
         const bHit = raycastRectWithNormal(bounceOx, bounceOy, rdx, rdy, wall);
         if (bHit && bHit.dist < bounceClosest.dist) {
           bounceClosest = { dist: bHit.dist, wall };
@@ -422,6 +429,7 @@ function emitPulse(ox, oy) {
     let hitWall = null;
 
     for (const wall of walls) {
+      if (wall.isGate && wall.isOpen) continue;
       const dist = raycastRect(ox, oy, dx, dy, wall);
       if (dist !== null && dist < closestDist) {
         closestDist = dist;
@@ -517,7 +525,13 @@ function update(dt) {
   player.y += moveY * player.speed * dt;
 
   for (const wall of walls) {
-    resolveCircleRectCollision(player, wall);
+    if (wall.isGate) {
+      wall.gateTimer = (wall.gateTimer + dt) % wall.gatePeriod;
+      wall.isOpen = wall.gateTimer < wall.gatePeriod * wall.gateOpenRatio;
+    }
+    if (!(wall.isGate && wall.isOpen)) {
+      resolveCircleRectCollision(player, wall);
+    }
     if (wall.alpha > 0) {
       wall.alpha = Math.max(0, wall.alpha - WALL_FADE_SPEED * dt);
     }
@@ -577,11 +591,28 @@ function draw() {
   // Draw revealed walls with fading alpha
   for (const wall of walls) {
     if (wall.alpha <= 0) continue;
-    ctx.fillStyle = `rgba(79, 209, 197, ${wall.alpha * 0.28})`;
-    ctx.strokeStyle = `rgba(79, 209, 197, ${wall.alpha * 0.85})`;
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-    ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    if (wall.isGate) {
+      if (wall.isOpen) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = `rgba(246, 173, 85, ${wall.alpha * 0.45})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = `rgba(246, 173, 85, ${wall.alpha * 0.35})`;
+        ctx.strokeStyle = `rgba(246, 173, 85, ${wall.alpha * 0.9})`;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      }
+    } else {
+      ctx.fillStyle = `rgba(79, 209, 197, ${wall.alpha * 0.28})`;
+      ctx.strokeStyle = `rgba(79, 209, 197, ${wall.alpha * 0.85})`;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    }
   }
 
   // Draw expanding sound pulse rings and echo hit points
