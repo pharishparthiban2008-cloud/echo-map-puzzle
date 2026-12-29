@@ -9,34 +9,54 @@ const player = {
   color: "#4fd1c5",
 };
 
-const walls = [
-  // Outer boundary walls
-  { x: 0, y: 0, w: canvas.width, h: 20, alpha: 0 },
-  { x: 0, y: canvas.height - 20, w: canvas.width, h: 20, alpha: 0 },
-  { x: 0, y: 0, w: 20, h: canvas.height, alpha: 0 },
-  { x: canvas.width - 20, y: 0, w: 20, h: canvas.height, alpha: 0 },
+const TOTAL_PHASES = 20;
 
-  // Inner obstacle walls
-  { x: 180, y: 120, w: 24, h: 260, alpha: 0 },
-  { x: 180, y: 120, w: 240, h: 24, alpha: 0 },
-  { x: 420, y: 240, w: 24, h: 240, alpha: 0 },
-  { x: 300, y: 460, w: 300, h: 24, alpha: 0 },
-  { x: 580, y: 120, w: 24, h: 220, alpha: 0 },
+const levels = [
+  {
+    name: "Level 1",
+    playerStart: { x: 100, y: 100 },
+    exitZone: { x: 680, y: 490, w: 64, h: 64 },
+    walls: [
+      { x: 180, y: 120, w: 24, h: 260 },
+      { x: 180, y: 120, w: 240, h: 24 },
+      { x: 420, y: 240, w: 24, h: 240 },
+      { x: 300, y: 460, w: 300, h: 24 },
+      { x: 580, y: 120, w: 24, h: 220 },
+    ],
+  },
+  {
+    name: "Level 2",
+    playerStart: { x: 80, y: 500 },
+    exitZone: { x: 680, y: 80, w: 64, h: 64 },
+    walls: [
+      { x: 160, y: 340, w: 24, h: 240 },
+      { x: 160, y: 180, w: 220, h: 24 },
+      { x: 360, y: 20, w: 24, h: 260 },
+      { x: 280, y: 380, w: 240, h: 24 },
+      { x: 500, y: 160, w: 24, h: 244 },
+      { x: 500, y: 160, w: 180, h: 24 },
+      { x: 620, y: 300, w: 24, h: 200 },
+    ],
+  },
 ];
+
+const boundaryWalls = [
+  { x: 0, y: 0, w: canvas.width, h: 20 },
+  { x: 0, y: canvas.height - 20, w: canvas.width, h: 20 },
+  { x: 0, y: 0, w: 20, h: canvas.height },
+  { x: canvas.width - 20, y: 0, w: 20, h: canvas.height },
+];
+
+let currentLevelIndex = 0;
+let walls = [];
+let exitZone = { x: 0, y: 0, w: 64, h: 64, alpha: 0 };
+let pulseCount = 0;
 
 const pulses = [];
 const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
-
-const exitZone = {
-  x: 680,
-  y: 490,
-  w: 64,
-  h: 64,
-  alpha: 0,
-};
 
 let won = false;
 let audioCtx = null;
@@ -108,8 +128,20 @@ const keys = {
 };
 
 window.addEventListener("keydown", (e) => {
-  if (won && e.key.toLowerCase() === "r") {
-    resetPhase();
+  const key = e.key.toLowerCase();
+
+  if (key === "r") {
+    loadLevel(currentLevelIndex);
+    return;
+  }
+
+  if (won && (e.code === "Space" || e.code === "Enter")) {
+    e.preventDefault();
+    if (currentLevelIndex + 1 < levels.length) {
+      loadLevel(currentLevelIndex + 1);
+    } else {
+      loadLevel(0);
+    }
     return;
   }
 
@@ -121,7 +153,6 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  const key = e.key.toLowerCase();
   if (key in keys) {
     keys[key] = true;
   }
@@ -152,18 +183,22 @@ function raycastRect(ox, oy, dx, dy, rect) {
   return tmin >= 0 ? tmin : tmax;
 }
 
-function resetPhase() {
-  player.x = 100;
-  player.y = 100;
+function loadLevel(index) {
+  currentLevelIndex = index;
+  const level = levels[currentLevelIndex];
+
+  player.x = level.playerStart.x;
+  player.y = level.playerStart.y;
+  exitZone = { ...level.exitZone, alpha: 0 };
+  walls = [...boundaryWalls, ...level.walls].map((w) => ({ ...w, alpha: 0 }));
+
   won = false;
+  pulseCount = 0;
   pulses.length = 0;
-  exitZone.alpha = 0;
-  for (const wall of walls) {
-    wall.alpha = 0;
-  }
 }
 
 function emitPulse(ox, oy) {
+  pulseCount += 1;
   playClickSound();
   const hits = [];
 
@@ -347,6 +382,23 @@ function draw() {
   ctx.fill();
   ctx.closePath();
 
+  // Draw HUD
+  const level = levels[currentLevelIndex];
+  ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+  ctx.fillRect(28, 28, 290, 32);
+  ctx.strokeStyle = "rgba(79, 209, 197, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(28, 28, 290, 32);
+
+  ctx.fillStyle = "#cfd8e3";
+  ctx.font = "600 13px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(
+    `${level.name}  |  Phase ${currentLevelIndex + 1}/${TOTAL_PHASES}  |  Pulses: ${pulseCount}`,
+    40,
+    49
+  );
+
   if (won) {
     ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -354,14 +406,19 @@ function draw() {
     ctx.fillStyle = "#68d391";
     ctx.font = "bold 32px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Phase 1 Complete!", canvas.width / 2, canvas.height / 2 - 10);
+    ctx.fillText(`Phase ${currentLevelIndex + 1} Complete!`, canvas.width / 2, canvas.height / 2 - 12);
 
     ctx.fillStyle = "#cfd8e3";
     ctx.font = "16px system-ui, sans-serif";
-    ctx.fillText("Press R to play again", canvas.width / 2, canvas.height / 2 + 24);
+    const nextPrompt =
+      currentLevelIndex + 1 < levels.length
+        ? "Press Space or Enter for next phase  ·  R to restart"
+        : "Press R to restart";
+    ctx.fillText(nextPrompt, canvas.width / 2, canvas.height / 2 + 24);
   }
 }
 
+loadLevel(0);
 let lastTime = performance.now();
 
 function gameLoop(now) {
