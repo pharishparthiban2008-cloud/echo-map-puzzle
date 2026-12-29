@@ -97,6 +97,62 @@ const levels = [
       { x: 140, y: 140, w: 140, h: 24 },
     ],
   },
+  {
+    name: "Level 5",
+    playerStart: { x: 70, y: 300 },
+    exitZone: { x: 690, y: 300, w: 56, h: 56 },
+    walls: [
+      { x: 180, y: 100, w: 24, h: 400 },
+      { x: 180, y: 100, w: 180, h: 24, isMatte: true },
+      { x: 360, y: 100, w: 24, h: 180 },
+      { x: 360, y: 280, w: 24, h: 120, isGate: true, gatePeriod: 3.6, gateOpenRatio: 0.45, gateTimer: 0 },
+      { x: 360, y: 400, w: 24, h: 100 },
+      { x: 520, y: 160, w: 24, h: 280 },
+      { x: 520, y: 160, w: 140, h: 24, isMatte: true },
+    ],
+    sensors: [
+      { x1: 260, y1: 200, x2: 260, y2: 440, speed: 75, radius: 10, detectRadius: 90 },
+    ],
+  },
+  {
+    name: "Level 6",
+    playerStart: { x: 80, y: 520 },
+    exitZone: { x: 690, y: 60, w: 56, h: 56 },
+    walls: [
+      { x: 160, y: 420, w: 240, h: 24 },
+      { x: 400, y: 260, w: 24, h: 184 },
+      { x: 240, y: 260, w: 160, h: 24, isMatte: true },
+      { x: 240, y: 120, w: 24, h: 140 },
+      { x: 240, y: 120, w: 280, h: 24 },
+      { x: 520, y: 120, w: 24, h: 160, isGate: true, gatePeriod: 3.4, gateOpenRatio: 0.4, gateTimer: 1.0 },
+      { x: 520, y: 280, w: 180, h: 24 },
+      { x: 580, y: 380, w: 24, h: 140 },
+    ],
+    sensors: [
+      { x1: 300, y1: 350, x2: 500, y2: 350, speed: 80, radius: 10, detectRadius: 95 },
+      { x1: 620, y1: 180, x2: 620, y2: 250, speed: 60, radius: 10, detectRadius: 85 },
+    ],
+  },
+  {
+    name: "Level 7",
+    playerStart: { x: 400, y: 530 },
+    exitZone: { x: 372, y: 60, w: 56, h: 56 },
+    walls: [
+      { x: 200, y: 440, w: 160, h: 24 },
+      { x: 440, y: 440, w: 160, h: 24 },
+      { x: 200, y: 220, w: 24, h: 220, isMatte: true },
+      { x: 576, y: 220, w: 24, h: 220, isMatte: true },
+      { x: 200, y: 220, w: 140, h: 24 },
+      { x: 460, y: 220, w: 140, h: 24 },
+      { x: 340, y: 220, w: 120, h: 24, isGate: true, gatePeriod: 3.2, gateOpenRatio: 0.4, gateTimer: 0.5 },
+      { x: 300, y: 120, w: 24, h: 100 },
+      { x: 476, y: 120, w: 24, h: 100 },
+    ],
+    sensors: [
+      { x1: 260, y1: 340, x2: 540, y2: 340, speed: 95, radius: 10, detectRadius: 95 },
+      { x1: 260, y1: 160, x2: 540, y2: 160, speed: 85, radius: 10, detectRadius: 85 },
+    ],
+  },
 ];
 
 const boundaryWalls = [
