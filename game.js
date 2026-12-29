@@ -152,6 +152,34 @@ function playEchoSound(distance) {
   osc.stop(now + 0.13);
 }
 
+function playExitHarmonicEcho(distance) {
+  const ctxAudio = getAudioContext();
+  if (!ctxAudio) return;
+
+  const normDist = Math.min(1, distance / PULSE_MAX_RADIUS);
+  const volume = Math.max(0.012, (1 - normDist) * 0.065);
+  const delay = 0.11 + normDist * 0.08;
+  const start = ctxAudio.currentTime + delay;
+
+  const freqs = [523.25, 783.99]; // C5 + G5 harmonic fifth
+  for (let i = 0; i < freqs.length; i++) {
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freqs[i], start);
+
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(volume * (i === 0 ? 1 : 0.6), start + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(start);
+    osc.stop(start + 0.4);
+  }
+}
+
 const keys = {
   w: false,
   a: false,
@@ -454,7 +482,7 @@ function update(dt) {
       if (pulse.radius >= distToExit) {
         pulse.exitRevealed = true;
         exitZone.alpha = 1;
-        playEchoSound(distToExit);
+        playExitHarmonicEcho(distToExit);
       }
     }
 
