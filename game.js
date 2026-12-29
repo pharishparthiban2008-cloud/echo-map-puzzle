@@ -112,6 +112,7 @@ let sensors = [];
 let exitZone = { x: 0, y: 0, w: 64, h: 64, alpha: 0 };
 let pulseCount = 0;
 let alertTimer = 0;
+let shakeIntensity = 0;
 
 const pulses = [];
 const directionalPings = [];
@@ -184,7 +185,7 @@ function playEchoSound(distance) {
 
   const normDist = Math.min(1, distance / PULSE_MAX_RADIUS);
   const volume = Math.max(0.015, (1 - normDist) * 0.12);
-  const freq = 660 - normDist * 320;
+  const freq = 720 - normDist * 420;
   const now = ctxAudio.currentTime;
 
   const osc = ctxAudio.createOscillator();
@@ -212,8 +213,9 @@ function playExitHarmonicEcho(distance) {
   const delay = 0.09 + normDist * 0.07;
   const start = ctxAudio.currentTime + delay;
 
-  // Bell-like chime intervals (C5, G5, E6)
-  const freqs = [523.25, 783.99, 1318.51];
+  // Bell-like chime intervals (C5, G5, E6) scaled slightly by distance
+  const pitchScale = 1.05 - normDist * 0.15;
+  const freqs = [523.25 * pitchScale, 783.99 * pitchScale, 1318.51 * pitchScale];
   const weights = [1, 0.55, 0.25];
   for (let i = 0; i < freqs.length; i++) {
     const osc = ctxAudio.createOscillator();
@@ -339,6 +341,7 @@ function loadLevel(index) {
   won = false;
   winTimer = 0;
   alertTimer = 0;
+  shakeIntensity = 0;
   pulseCount = 0;
   pulseCooldown = 0;
   pingCooldown = 0;
@@ -414,6 +417,7 @@ function raycastRectWithNormal(ox, oy, dx, dy, rect) {
 
 function triggerSensorAlert(x, y) {
   alertTimer = 0.85;
+  shakeIntensity = 7;
   if (x !== undefined && y !== undefined) {
     spawnSparks(x, y, "#fc8181", 16, 150);
     spawnRipple(x, y, "#fc8181", 55);
@@ -572,6 +576,10 @@ function resolveCircleRectCollision(circle, rect) {
 }
 
 function update(dt) {
+  if (shakeIntensity > 0) {
+    shakeIntensity = Math.max(0, shakeIntensity - 18 * dt);
+  }
+
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
@@ -777,6 +785,13 @@ function update(dt) {
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  ctx.save();
+  if (shakeIntensity > 0) {
+    const sx = (Math.random() - 0.5) * shakeIntensity;
+    const sy = (Math.random() - 0.5) * shakeIntensity;
+    ctx.translate(sx, sy);
+  }
+
   // Draw revealed walls with fading alpha
   for (const wall of walls) {
     if (wall.alpha <= 0) continue;
@@ -895,6 +910,8 @@ function draw() {
   ctx.fillStyle = player.color;
   ctx.fill();
   ctx.closePath();
+
+  ctx.restore();
 
   // Draw HUD
   const level = levels[currentLevelIndex];
