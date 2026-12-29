@@ -11,6 +11,41 @@ const player = {
 
 const TOTAL_PHASES = 20;
 
+function tileMapToWalls(grid, tileSize = 40) {
+  const result = [];
+  for (let row = 0; row < grid.length; row++) {
+    for (let col = 0; col < grid[row].length; col++) {
+      if (grid[row][col] === "#") {
+        result.push({
+          x: col * tileSize,
+          y: row * tileSize,
+          w: tileSize,
+          h: tileSize,
+        });
+      }
+    }
+  }
+  return result;
+}
+
+const level2TileMap = [
+  "####################",
+  "#...#.......#......#",
+  "#.#.#.#####.#.####.#",
+  "#.#...#...#.#....#.#",
+  "#.#####.#.#.####.#.#",
+  "#.......#.#....#.#.#",
+  "###.#####.####.#.#.#",
+  "#...#.....#..#.#...#",
+  "#.###.#####.##.###.#",
+  "#.#...#...#....#...#",
+  "#.#.###.#.######.###",
+  "#.#.....#......#...#",
+  "#.############.###.#",
+  "#............#.....#",
+  "####################",
+];
+
 const levels = [
   {
     name: "Level 1",
@@ -26,17 +61,9 @@ const levels = [
   },
   {
     name: "Level 2",
-    playerStart: { x: 80, y: 500 },
-    exitZone: { x: 680, y: 80, w: 64, h: 64 },
-    walls: [
-      { x: 160, y: 340, w: 24, h: 240 },
-      { x: 160, y: 180, w: 220, h: 24 },
-      { x: 360, y: 20, w: 24, h: 260 },
-      { x: 280, y: 380, w: 240, h: 24 },
-      { x: 500, y: 160, w: 24, h: 244 },
-      { x: 500, y: 160, w: 180, h: 24 },
-      { x: 620, y: 300, w: 24, h: 200 },
-    ],
+    playerStart: { x: 60, y: 540 },
+    exitZone: { x: 700, y: 50, w: 48, h: 48 },
+    walls: tileMapToWalls(level2TileMap, 40),
   },
   {
     name: "Level 3",
