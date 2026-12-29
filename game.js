@@ -111,8 +111,36 @@ let walls = [];
 let sensors = [];
 let exitZone = { x: 0, y: 0, w: 64, h: 64, alpha: 0 };
 let pulseCount = 0;
+let levelTime = 0;
 let alertTimer = 0;
 let shakeIntensity = 0;
+
+const STORAGE_KEY = "echoMapPuzzleStats";
+
+function loadAllStats() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLevelStats(levelName, timeSec, pulsesUsed) {
+  const stats = loadAllStats();
+  const prev = stats[levelName];
+  stats[levelName] = {
+    lastTime: timeSec,
+    lastPulses: pulsesUsed,
+    bestTime: prev ? Math.min(prev.bestTime, timeSec) : timeSec,
+    bestPulses: prev ? Math.min(prev.bestPulses, pulsesUsed) : pulsesUsed,
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return stats[levelName];
+}
 
 const pulses = [];
 const directionalPings = [];
@@ -343,6 +371,7 @@ function loadLevel(index) {
   alertTimer = 0;
   shakeIntensity = 0;
   pulseCount = 0;
+  levelTime = 0;
   pulseCooldown = 0;
   pingCooldown = 0;
   pulses.length = 0;
@@ -779,6 +808,7 @@ function update(dt) {
     won = true;
     winTimer = WIN_OVERLAY_DURATION;
     exitZone.alpha = 1;
+    saveLevelStats(levels[currentLevelIndex].name, levelTime, pulseCount);
   }
 }
 
@@ -1013,15 +1043,33 @@ function draw() {
     ctx.fillStyle = "#68d391";
     ctx.font = "bold 32px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`Phase ${currentLevelIndex + 1} Complete!`, canvas.width / 2, canvas.height / 2 - 12);
+    ctx.fillText(`Phase ${currentLevelIndex + 1} Complete!`, canvas.width / 2, canvas.height / 2 - 28);
+
+    const saved = loadAllStats()[level.name];
+    ctx.fillStyle = "#cfd8e3";
+    ctx.font = "15px system-ui, sans-serif";
+    ctx.fillText(
+      `Time: ${levelTime.toFixed(1)}s  |  Pulses: ${pulseCount}`,
+      canvas.width / 2,
+      canvas.height / 2 + 4
+    );
+    if (saved) {
+      ctx.fillStyle = "#8291a8";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText(
+        `Best: ${saved.bestTime.toFixed(1)}s  |  ${saved.bestPulses} pulses`,
+        canvas.width / 2,
+        canvas.height / 2 + 26
+      );
+    }
 
     ctx.fillStyle = "#cfd8e3";
-    ctx.font = "16px system-ui, sans-serif";
+    ctx.font = "15px system-ui, sans-serif";
     const nextPrompt =
       currentLevelIndex + 1 < levels.length
         ? `Unlocking ${levels[currentLevelIndex + 1].name}...`
         : "All phases complete! Restarting...";
-    ctx.fillText(nextPrompt, canvas.width / 2, canvas.height / 2 + 24);
+    ctx.fillText(nextPrompt, canvas.width / 2, canvas.height / 2 + 54);
   }
 }
 
