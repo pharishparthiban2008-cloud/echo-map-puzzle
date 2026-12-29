@@ -114,19 +114,27 @@ function playClickSound() {
 
   const now = ctxAudio.currentTime;
   const osc = ctxAudio.createOscillator();
+  const filter = ctxAudio.createBiquadFilter();
   const gain = ctxAudio.createGain();
 
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(900, now);
-  osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(175, now + 0.09);
 
-  gain.gain.setValueAtTime(0.18, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(950, now);
+  filter.frequency.exponentialRampToValueAtTime(260, now + 0.09);
+  filter.Q.value = 1.2;
 
-  osc.connect(gain);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.14, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+
+  osc.connect(filter);
+  filter.connect(gain);
   gain.connect(ctxAudio.destination);
   osc.start(now);
-  osc.stop(now + 0.05);
+  osc.stop(now + 0.11);
 }
 
 function playEchoSound(distance) {
@@ -159,11 +167,13 @@ function playExitHarmonicEcho(distance) {
   if (!ctxAudio) return;
 
   const normDist = Math.min(1, distance / PULSE_MAX_RADIUS);
-  const volume = Math.max(0.012, (1 - normDist) * 0.065);
-  const delay = 0.11 + normDist * 0.08;
+  const volume = Math.max(0.015, (1 - normDist) * 0.075);
+  const delay = 0.09 + normDist * 0.07;
   const start = ctxAudio.currentTime + delay;
 
-  const freqs = [523.25, 783.99]; // C5 + G5 harmonic fifth
+  // Bell-like chime intervals (C5, G5, E6)
+  const freqs = [523.25, 783.99, 1318.51];
+  const weights = [1, 0.55, 0.25];
   for (let i = 0; i < freqs.length; i++) {
     const osc = ctxAudio.createOscillator();
     const gain = ctxAudio.createGain();
@@ -172,13 +182,13 @@ function playExitHarmonicEcho(distance) {
     osc.frequency.setValueAtTime(freqs[i], start);
 
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(volume * (i === 0 ? 1 : 0.6), start + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+    gain.gain.linearRampToValueAtTime(volume * weights[i], start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
 
     osc.connect(gain);
     gain.connect(ctxAudio.destination);
     osc.start(start);
-    osc.stop(start + 0.4);
+    osc.stop(start + 0.58);
   }
 }
 
