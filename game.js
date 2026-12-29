@@ -85,10 +85,12 @@ const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
+const PULSE_COOLDOWN_DURATION = 1.8; // seconds
 const PING_COOLDOWN_DURATION = 1.5; // seconds
 const PING_RANGE = 420;
 const PING_BOUNCE_RANGE = 240;
 
+let pulseCooldown = 0;
 let pingCooldown = 0;
 let won = false;
 let audioCtx = null;
@@ -207,7 +209,7 @@ window.addEventListener("keydown", (e) => {
 
   if (e.code === "Space") {
     e.preventDefault();
-    if (!e.repeat && !won) {
+    if (!e.repeat && !won && pulseCooldown <= 0) {
       emitPulse(player.x, player.y);
     }
     return;
@@ -265,6 +267,7 @@ function loadLevel(index) {
 
   won = false;
   pulseCount = 0;
+  pulseCooldown = 0;
   pingCooldown = 0;
   pulses.length = 0;
   directionalPings.length = 0;
@@ -365,6 +368,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
 }
 
 function emitPulse(ox, oy) {
+  pulseCooldown = PULSE_COOLDOWN_DURATION;
   pulseCount += 1;
   playClickSound();
   const hits = [];
@@ -430,6 +434,9 @@ function resolveCircleRectCollision(circle, rect) {
 function update(dt) {
   if (won) return;
 
+  if (pulseCooldown > 0) {
+    pulseCooldown = Math.max(0, pulseCooldown - dt);
+  }
   if (pingCooldown > 0) {
     pingCooldown = Math.max(0, pingCooldown - dt);
   }
@@ -607,6 +614,21 @@ function draw() {
   ctx.fillStyle = "#cfd8e3";
   ctx.font = "600 11px system-ui, sans-serif";
   ctx.fillText("PING", barX + barW + 8, barY + 12);
+
+  // Draw radial pulse charge meter
+  const pulseBarX = 488;
+  const pulseReadyRatio = 1 - pulseCooldown / PULSE_COOLDOWN_DURATION;
+
+  ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+  ctx.fillRect(pulseBarX, barY, barW, barH);
+  ctx.fillStyle = pulseReadyRatio >= 1 ? "#4fd1c5" : "rgba(79, 209, 197, 0.45)";
+  ctx.fillRect(pulseBarX + 2, barY + 2, (barW - 4) * pulseReadyRatio, barH - 4);
+  ctx.strokeStyle = "rgba(79, 209, 197, 0.5)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pulseBarX, barY, barW, barH);
+
+  ctx.fillStyle = "#cfd8e3";
+  ctx.fillText("PULSE", pulseBarX + barW + 8, barY + 12);
 
   if (won) {
     ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
