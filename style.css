@@ -34,3 +34,25 @@ body {
   color: #8291a8;
   letter-spacing: 0.03em;
 }
+
+.controls {
+  display: flex;
+  gap: 10px;
+}
+
+.controls button {
+  background-color: #192030;
+  color: #cfd8e3;
+  border: 1px solid #2e3b56;
+  border-radius: 5px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.controls button:hover {
+  background-color: #232d42;
+  border-color: #4fd1c5;
+}

@@ -934,6 +934,19 @@ function draw() {
 }
 
 loadLevel(0);
+
+document.getElementById("restartBtn").addEventListener("click", () => {
+  loadLevel(currentLevelIndex);
+});
+
+document.getElementById("level1Btn").addEventListener("click", () => {
+  loadLevel(0);
+});
+
+document.getElementById("level2Btn").addEventListener("click", () => {
+  loadLevel(1);
+});
+
 let lastTime = performance.now();
 
 function gameLoop(now) {
