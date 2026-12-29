@@ -675,6 +675,8 @@ function update(dt) {
     }
   }
 
+  levelTime += dt;
+
   let moveX = 0;
   let moveY = 0;
 
