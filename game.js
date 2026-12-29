@@ -635,26 +635,12 @@ function update(dt) {
     return;
   }
 
-  if (alertTimer > 0) {
-    ctx.fillStyle = "rgba(245, 101, 101, 0.25)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = "#fc8181";
-    ctx.font = "bold 28px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Sensor Triggered!", canvas.width / 2, canvas.height / 2);
-  } else if (won) {
+  if (won) {
     winTimer -= dt;
     if (winTimer <= 0) {
       if (currentLevelIndex + 1 < levels.length) {
         loadLevel(currentLevelIndex + 1);
-      } else if (wall.isMatte) {
-      ctx.fillStyle = `rgba(113, 128, 150, ${wall.alpha * 0.25})`;
-      ctx.strokeStyle = `rgba(160, 174, 192, ${wall.alpha * 0.6})`;
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
-    } else {
+      } else {
         loadLevel(0);
       }
     }
