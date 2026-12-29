@@ -38,6 +38,33 @@ const levels = [
       { x: 620, y: 300, w: 24, h: 200 },
     ],
   },
+  {
+    name: "Level 3",
+    playerStart: { x: 80, y: 80 },
+    exitZone: { x: 680, y: 490, w: 64, h: 64 },
+    walls: [
+      { x: 200, y: 20, w: 24, h: 360 },
+      { x: 200, y: 380, w: 260, h: 24 },
+      { x: 460, y: 180, w: 24, h: 224 },
+      { x: 340, y: 180, w: 144, h: 24 },
+      { x: 600, y: 120, w: 24, h: 320 },
+      { x: 460, y: 490, w: 164, h: 24 },
+    ],
+  },
+  {
+    name: "Level 4",
+    playerStart: { x: 400, y: 300 },
+    exitZone: { x: 80, y: 80, w: 64, h: 64 },
+    walls: [
+      { x: 280, y: 180, w: 240, h: 24 },
+      { x: 280, y: 396, w: 240, h: 24 },
+      { x: 280, y: 180, w: 24, h: 140 },
+      { x: 496, y: 280, w: 24, h: 140 },
+      { x: 140, y: 140, w: 24, h: 320 },
+      { x: 636, y: 140, w: 24, h: 320 },
+      { x: 140, y: 140, w: 140, h: 24 },
+    ],
+  },
 ];
 
 const boundaryWalls = [
@@ -53,11 +80,16 @@ let exitZone = { x: 0, y: 0, w: 64, h: 64, alpha: 0 };
 let pulseCount = 0;
 
 const pulses = [];
+const directionalPings = [];
 const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
+const PING_COOLDOWN_DURATION = 1.5; // seconds
+const PING_RANGE = 420;
+const PING_BOUNCE_RANGE = 240;
 
+let pingCooldown = 0;
 let won = false;
 let audioCtx = null;
 
@@ -165,6 +197,17 @@ window.addEventListener("keyup", (e) => {
   }
 });
 
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button === 2 && !won && pingCooldown <= 0) {
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    emitDirectionalPing(player.x, player.y, mouseX, mouseY);
+  }
+});
+
 function raycastRect(ox, oy, dx, dy, rect) {
   const invX = dx !== 0 ? 1 / dx : Infinity;
   const invY = dy !== 0 ? 1 / dy : Infinity;
@@ -194,7 +237,103 @@ function loadLevel(index) {
 
   won = false;
   pulseCount = 0;
+  pingCooldown = 0;
   pulses.length = 0;
+  directionalPings.length = 0;
+}
+
+function raycastRectWithNormal(ox, oy, dx, dy, rect) {
+  const invX = dx !== 0 ? 1 / dx : Infinity;
+  const invY = dy !== 0 ? 1 / dy : Infinity;
+
+  const t1 = (rect.x - ox) * invX;
+  const t2 = (rect.x + rect.w - ox) * invX;
+  const t3 = (rect.y - oy) * invY;
+  const t4 = (rect.y + rect.h - oy) * invY;
+
+  const tminX = Math.min(t1, t2);
+  const tmaxX = Math.max(t1, t2);
+  const tminY = Math.min(t3, t4);
+  const tmaxY = Math.max(t3, t4);
+
+  const tmin = Math.max(tminX, tminY);
+  const tmax = Math.min(tmaxX, tmaxY);
+
+  if (tmax < 0 || tmin > tmax) {
+    return null;
+  }
+
+  const dist = tmin >= 0 ? tmin : tmax;
+  let nx = 0;
+  let ny = 0;
+  if (tminX > tminY) {
+    nx = dx > 0 ? -1 : 1;
+  } else {
+    ny = dy > 0 ? -1 : 1;
+  }
+
+  return { dist, nx, ny };
+}
+
+function emitDirectionalPing(ox, oy, targetX, targetY) {
+  pingCooldown = PING_COOLDOWN_DURATION;
+  pulseCount += 1;
+  playClickSound();
+
+  const baseAngle = Math.atan2(targetY - oy, targetX - ox);
+  const spread = Math.PI / 7; // ~25 deg cone
+  const rayCount = 15;
+  const segments = [];
+
+  for (let i = 0; i < rayCount; i++) {
+    const t = rayCount === 1 ? 0.5 : i / (rayCount - 1);
+    const angle = baseAngle - spread / 2 + t * spread;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+
+    let closest = { dist: PING_RANGE, wall: null, nx: 0, ny: 0 };
+    for (const wall of walls) {
+      const hit = raycastRectWithNormal(ox, oy, dx, dy, wall);
+      if (hit && hit.dist < closest.dist) {
+        closest = { dist: hit.dist, wall, nx: hit.nx, ny: hit.ny };
+      }
+    }
+
+    const hitX = ox + dx * closest.dist;
+    const hitY = oy + dy * closest.dist;
+    segments.push({ x1: ox, y1: oy, x2: hitX, y2: hitY, wall: closest.wall });
+
+    if (closest.wall) {
+      closest.wall.alpha = 1;
+      playEchoSound(closest.dist);
+
+      // Corner bounce reflection
+      const dot = dx * closest.nx + dy * closest.ny;
+      const rdx = dx - 2 * dot * closest.nx;
+      const rdy = dy - 2 * dot * closest.ny;
+
+      let bounceClosest = { dist: PING_BOUNCE_RANGE, wall: null };
+      const bounceOx = hitX + closest.nx * 0.5;
+      const bounceOy = hitY + closest.ny * 0.5;
+
+      for (const wall of walls) {
+        const bHit = raycastRectWithNormal(bounceOx, bounceOy, rdx, rdy, wall);
+        if (bHit && bHit.dist < bounceClosest.dist) {
+          bounceClosest = { dist: bHit.dist, wall };
+        }
+      }
+
+      const bHitX = bounceOx + rdx * bounceClosest.dist;
+      const bHitY = bounceOy + rdy * bounceClosest.dist;
+      segments.push({ x1: bounceOx, y1: bounceOy, x2: bHitX, y2: bHitY, wall: bounceClosest.wall });
+
+      if (bounceClosest.wall) {
+        bounceClosest.wall.alpha = 1;
+      }
+    }
+  }
+
+  directionalPings.push({ segments, alpha: 1 });
 }
 
 function emitPulse(ox, oy) {
@@ -262,6 +401,17 @@ function resolveCircleRectCollision(circle, rect) {
 
 function update(dt) {
   if (won) return;
+
+  if (pingCooldown > 0) {
+    pingCooldown = Math.max(0, pingCooldown - dt);
+  }
+
+  for (let i = directionalPings.length - 1; i >= 0; i--) {
+    directionalPings[i].alpha -= 1.4 * dt;
+    if (directionalPings[i].alpha <= 0) {
+      directionalPings.splice(i, 1);
+    }
+  }
 
   let moveX = 0;
   let moveY = 0;
@@ -366,6 +516,18 @@ function draw() {
     }
   }
 
+  // Draw directional ping rays
+  for (const ping of directionalPings) {
+    ctx.strokeStyle = `rgba(246, 173, 85, ${ping.alpha * 0.65})`;
+    ctx.lineWidth = 1.5;
+    for (const seg of ping.segments) {
+      ctx.beginPath();
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
+      ctx.stroke();
+    }
+  }
+
   // Draw hidden exit zone when revealed
   if (exitZone.alpha > 0) {
     ctx.fillStyle = `rgba(104, 211, 145, ${exitZone.alpha * 0.25})`;
@@ -398,6 +560,25 @@ function draw() {
     40,
     49
   );
+
+  // Draw directional ping cooldown bar
+  const barX = 330;
+  const barY = 36;
+  const barW = 110;
+  const barH = 16;
+  const readyRatio = 1 - pingCooldown / PING_COOLDOWN_DURATION;
+
+  ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = readyRatio >= 1 ? "#f6ad55" : "rgba(246, 173, 85, 0.45)";
+  ctx.fillRect(barX + 2, barY + 2, (barW - 4) * readyRatio, barH - 4);
+  ctx.strokeStyle = "rgba(246, 173, 85, 0.5)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  ctx.fillStyle = "#cfd8e3";
+  ctx.font = "600 11px system-ui, sans-serif";
+  ctx.fillText("PING", barX + barW + 8, barY + 12);
 
   if (won) {
     ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
