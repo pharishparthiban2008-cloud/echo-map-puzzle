@@ -60,6 +60,9 @@ const levels = [
       { x: 580, y: 340, w: 24, h: 120, isGate: true, gatePeriod: 4.0, gateOpenRatio: 0.45, gateTimer: 0 },
       { x: 204, y: 260, w: 96, h: 24, isMatte: true },
     ],
+    sensors: [
+      { x1: 240, y1: 380, x2: 380, y2: 380, speed: 65, radius: 10, detectRadius: 95 },
+    ],
   },
   {
     name: "Level 2",
@@ -105,8 +108,10 @@ const boundaryWalls = [
 
 let currentLevelIndex = 0;
 let walls = [];
+let sensors = [];
 let exitZone = { x: 0, y: 0, w: 64, h: 64, alpha: 0 };
 let pulseCount = 0;
+let alertTimer = 0;
 
 const pulses = [];
 const directionalPings = [];
@@ -229,6 +234,7 @@ const keys = {
   a: false,
   s: false,
   d: false,
+  shift: false,
 };
 
 window.addEventListener("keydown", (e) => {
@@ -316,9 +322,18 @@ function loadLevel(index) {
     alpha: 0,
     isOpen: false,
   }));
+  sensors = (level.sensors || []).map((s) => ({
+    ...s,
+    x: s.x1,
+    y: s.y1,
+    t: 0,
+    dir: 1,
+    alpha: 0,
+  }));
 
   won = false;
   winTimer = 0;
+  alertTimer = 0;
   pulseCount = 0;
   pulseCooldown = 0;
   pingCooldown = 0;
@@ -359,10 +374,26 @@ function raycastRectWithNormal(ox, oy, dx, dy, rect) {
   return { dist, nx, ny };
 }
 
+function triggerSensorAlert() {
+  alertTimer = 0.85;
+}
+
+function checkPulseSensorTrigger(ox, oy) {
+  for (const sensor of sensors) {
+    const dist = Math.hypot(sensor.x - ox, sensor.y - oy);
+    if (dist <= sensor.detectRadius * 1.35) {
+      sensor.alpha = 1;
+      triggerSensorAlert();
+      return;
+    }
+  }
+}
+
 function emitDirectionalPing(ox, oy, targetX, targetY) {
   pingCooldown = PING_COOLDOWN_DURATION;
   pulseCount += 1;
   playClickSound();
+  checkPulseSensorTrigger(ox, oy);
 
   const baseAngle = Math.atan2(targetY - oy, targetX - ox);
   const spread = Math.PI / 7; // ~25 deg cone
@@ -431,6 +462,7 @@ function emitPulse(ox, oy) {
   pulseCooldown = PULSE_COOLDOWN_DURATION;
   pulseCount += 1;
   playClickSound();
+  checkPulseSensorTrigger(ox, oy);
   const hits = [];
 
   for (let i = 0; i < RAY_COUNT; i++) {
@@ -493,7 +525,23 @@ function resolveCircleRectCollision(circle, rect) {
 }
 
 function update(dt) {
-  if (won) {
+  if (alertTimer > 0) {
+    alertTimer -= dt;
+    if (alertTimer <= 0) {
+      loadLevel(currentLevelIndex);
+    }
+    return;
+  }
+
+  if (alertTimer > 0) {
+    ctx.fillStyle = "rgba(245, 101, 101, 0.25)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#fc8181";
+    ctx.font = "bold 28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Sensor Triggered!", canvas.width / 2, canvas.height / 2);
+  } else if (won) {
     winTimer -= dt;
     if (winTimer <= 0) {
       if (currentLevelIndex + 1 < levels.length) {
@@ -540,8 +588,11 @@ function update(dt) {
     moveY *= inv;
   }
 
-  player.x += moveX * player.speed * dt;
-  player.y += moveY * player.speed * dt;
+  const speedMultiplier = keys.shift ? 0.45 : 1;
+  const currentSpeed = player.speed * speedMultiplier;
+  player.x += moveX * currentSpeed * dt;
+  player.y += moveY * currentSpeed * dt;
+  const isMovingFast = (moveX !== 0 || moveY !== 0) && !keys.shift;
 
   for (const wall of walls) {
     if (wall.isGate) {
@@ -562,9 +613,44 @@ function update(dt) {
   }
 
   const nowMs = performance.now();
+  // Update patrol sensors & check fast-movement trigger
+  for (const sensor of sensors) {
+    const pathLen = Math.hypot(sensor.x2 - sensor.x1, sensor.y2 - sensor.y1);
+    if (pathLen > 0) {
+      sensor.t += (sensor.speed / pathLen) * sensor.dir * dt;
+      if (sensor.t >= 1) {
+        sensor.t = 1;
+        sensor.dir = -1;
+      } else if (sensor.t <= 0) {
+        sensor.t = 0;
+        sensor.dir = 1;
+      }
+      sensor.x = sensor.x1 + (sensor.x2 - sensor.x1) * sensor.t;
+      sensor.y = sensor.y1 + (sensor.y2 - sensor.y1) * sensor.t;
+    }
+
+    if (sensor.alpha > 0) {
+      sensor.alpha = Math.max(0, sensor.alpha - WALL_FADE_SPEED * dt);
+    }
+
+    const distToPlayer = Math.hypot(player.x - sensor.x, player.y - sensor.y);
+    if (isMovingFast && distToPlayer <= sensor.detectRadius) {
+      sensor.alpha = 1;
+      triggerSensorAlert();
+      return;
+    }
+  }
+
   for (let i = pulses.length - 1; i >= 0; i--) {
     const pulse = pulses[i];
     pulse.radius += PULSE_SPEED * dt;
+
+    for (const sensor of sensors) {
+      const distToSensor = Math.hypot(sensor.x - pulse.x, sensor.y - pulse.y);
+      if (pulse.radius >= distToSensor) {
+        sensor.alpha = 1;
+      }
+    }
 
     if (!pulse.exitRevealed) {
       const exitCenterX = exitZone.x + exitZone.w / 2;
@@ -686,6 +772,21 @@ function draw() {
     ctx.strokeRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
   }
 
+  // Draw patrol sensors when revealed
+  for (const sensor of sensors) {
+    if (sensor.alpha <= 0) continue;
+    ctx.beginPath();
+    ctx.arc(sensor.x, sensor.y, sensor.detectRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(245, 101, 101, ${sensor.alpha * 0.35})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(sensor.x, sensor.y, sensor.radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(245, 101, 101, ${sensor.alpha * 0.9})`;
+    ctx.fill();
+  }
+
   // Draw player dot
   ctx.beginPath();
   ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
@@ -744,7 +845,15 @@ function draw() {
   ctx.fillStyle = "#cfd8e3";
   ctx.fillText("PULSE", pulseBarX + barW + 8, barY + 12);
 
-  if (won) {
+  if (alertTimer > 0) {
+    ctx.fillStyle = "rgba(245, 101, 101, 0.25)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#fc8181";
+    ctx.font = "bold 28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Sensor Triggered!", canvas.width / 2, canvas.height / 2);
+  } else if (won) {
     ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
