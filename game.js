@@ -30,6 +30,76 @@ const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
 
+const exitZone = {
+  x: 680,
+  y: 490,
+  w: 64,
+  h: 64,
+  alpha: 0,
+};
+
+let won = false;
+let audioCtx = null;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      audioCtx = new AudioCtx();
+    }
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  return audioCtx;
+}
+
+function playClickSound() {
+  const ctxAudio = getAudioContext();
+  if (!ctxAudio) return;
+
+  const now = ctxAudio.currentTime;
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
+
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(900, now);
+  osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+
+  gain.gain.setValueAtTime(0.18, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+  osc.connect(gain);
+  gain.connect(ctxAudio.destination);
+  osc.start(now);
+  osc.stop(now + 0.05);
+}
+
+function playEchoSound(distance) {
+  const ctxAudio = getAudioContext();
+  if (!ctxAudio) return;
+
+  const normDist = Math.min(1, distance / PULSE_MAX_RADIUS);
+  const volume = Math.max(0.015, (1 - normDist) * 0.12);
+  const freq = 660 - normDist * 320;
+  const now = ctxAudio.currentTime;
+
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
+
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, now);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.75, now + 0.12);
+
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+  osc.connect(gain);
+  gain.connect(ctxAudio.destination);
+  osc.start(now);
+  osc.stop(now + 0.13);
+}
+
 const keys = {
   w: false,
   a: false,
@@ -38,9 +108,14 @@ const keys = {
 };
 
 window.addEventListener("keydown", (e) => {
+  if (won && e.key.toLowerCase() === "r") {
+    resetPhase();
+    return;
+  }
+
   if (e.code === "Space") {
     e.preventDefault();
-    if (!e.repeat) {
+    if (!e.repeat && !won) {
       emitPulse(player.x, player.y);
     }
     return;
@@ -77,7 +152,19 @@ function raycastRect(ox, oy, dx, dy, rect) {
   return tmin >= 0 ? tmin : tmax;
 }
 
+function resetPhase() {
+  player.x = 100;
+  player.y = 100;
+  won = false;
+  pulses.length = 0;
+  exitZone.alpha = 0;
+  for (const wall of walls) {
+    wall.alpha = 0;
+  }
+}
+
 function emitPulse(ox, oy) {
+  playClickSound();
   const hits = [];
 
   for (let i = 0; i < RAY_COUNT; i++) {
@@ -112,6 +199,8 @@ function emitPulse(ox, oy) {
     y: oy,
     radius: 0,
     hits,
+    lastEchoTime: 0,
+    exitRevealed: false,
   });
 }
 
@@ -137,6 +226,8 @@ function resolveCircleRectCollision(circle, rect) {
 }
 
 function update(dt) {
+  if (won) return;
+
   let moveX = 0;
   let moveY = 0;
 
@@ -162,20 +253,50 @@ function update(dt) {
     }
   }
 
+  if (exitZone.alpha > 0) {
+    exitZone.alpha = Math.max(0, exitZone.alpha - WALL_FADE_SPEED * dt);
+  }
+
+  const nowMs = performance.now();
   for (let i = pulses.length - 1; i >= 0; i--) {
     const pulse = pulses[i];
     pulse.radius += PULSE_SPEED * dt;
+
+    if (!pulse.exitRevealed) {
+      const exitCenterX = exitZone.x + exitZone.w / 2;
+      const exitCenterY = exitZone.y + exitZone.h / 2;
+      const distToExit = Math.hypot(exitCenterX - pulse.x, exitCenterY - pulse.y);
+      if (pulse.radius >= distToExit) {
+        pulse.exitRevealed = true;
+        exitZone.alpha = 1;
+        playEchoSound(distToExit);
+      }
+    }
 
     for (const hit of pulse.hits) {
       if (!hit.triggered && pulse.radius >= hit.dist) {
         hit.triggered = true;
         hit.wall.alpha = 1;
+        if (nowMs - pulse.lastEchoTime > 65) {
+          pulse.lastEchoTime = nowMs;
+          playEchoSound(hit.dist);
+        }
       }
     }
 
     if (pulse.radius >= PULSE_MAX_RADIUS) {
       pulses.splice(i, 1);
     }
+  }
+
+  // Check if player reached the hidden exit zone
+  const closestX = Math.max(exitZone.x, Math.min(player.x, exitZone.x + exitZone.w));
+  const closestY = Math.max(exitZone.y, Math.min(player.y, exitZone.y + exitZone.h));
+  const dx = player.x - closestX;
+  const dy = player.y - closestY;
+  if (dx * dx + dy * dy <= player.radius * player.radius) {
+    won = true;
+    exitZone.alpha = 1;
   }
 }
 
@@ -210,12 +331,35 @@ function draw() {
     }
   }
 
+  // Draw hidden exit zone when revealed
+  if (exitZone.alpha > 0) {
+    ctx.fillStyle = `rgba(104, 211, 145, ${exitZone.alpha * 0.25})`;
+    ctx.strokeStyle = `rgba(104, 211, 145, ${exitZone.alpha * 0.9})`;
+    ctx.lineWidth = 2;
+    ctx.fillRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
+    ctx.strokeRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
+  }
+
   // Draw player dot
   ctx.beginPath();
   ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
   ctx.fillStyle = player.color;
   ctx.fill();
   ctx.closePath();
+
+  if (won) {
+    ctx.fillStyle = "rgba(11, 13, 18, 0.72)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#68d391";
+    ctx.font = "bold 32px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Phase 1 Complete!", canvas.width / 2, canvas.height / 2 - 10);
+
+    ctx.fillStyle = "#cfd8e3";
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.fillText("Press R to play again", canvas.width / 2, canvas.height / 2 + 24);
+  }
 }
 
 let lastTime = performance.now();
