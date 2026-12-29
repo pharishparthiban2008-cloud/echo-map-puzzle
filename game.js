@@ -284,11 +284,11 @@ window.addEventListener("keyup", (e) => {
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("mousedown", (e) => {
-  if (e.button === 2 && !won && pingCooldown <= 0) {
+  if (e.button === 2 && !won && !alertTimer && pingCooldown <= 0) {
     const rect = canvas.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
     const mouseY = e.clientY - rect.top;
-    emitDirectionalPing(player.x, player.y, mouseX, mouseY);
+    emitDirectionalPing(player.x, player.y, mouseX, mouseY, e.shiftKey);
   }
 });
 
@@ -389,15 +389,17 @@ function checkPulseSensorTrigger(ox, oy) {
   }
 }
 
-function emitDirectionalPing(ox, oy, targetX, targetY) {
+function emitDirectionalPing(ox, oy, targetX, targetY, isWideScan = false) {
   pingCooldown = PING_COOLDOWN_DURATION;
   pulseCount += 1;
   playClickSound();
   checkPulseSensorTrigger(ox, oy);
 
   const baseAngle = Math.atan2(targetY - oy, targetX - ox);
-  const spread = Math.PI / 7; // ~25 deg cone
-  const rayCount = 15;
+  const spread = isWideScan ? Math.PI / 2.2 : Math.PI / 14; // wide ~82 deg vs narrow ~13 deg
+  const range = isWideScan ? 220 : 460;
+  const rayCount = isWideScan ? 25 : 11;
+  const allowBounce = !isWideScan;
   const segments = [];
 
   for (let i = 0; i < rayCount; i++) {
@@ -406,7 +408,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
 
-    let closest = { dist: PING_RANGE, wall: null, nx: 0, ny: 0 };
+    let closest = { dist: range, wall: null, nx: 0, ny: 0 };
     for (const wall of walls) {
       if (wall.isGate && wall.isOpen) continue;
       const hit = raycastRectWithNormal(ox, oy, dx, dy, wall);
@@ -425,8 +427,8 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
         playEchoSound(closest.dist);
       }
 
-      // Matte tiles dampen pulse range (no corner bounce)
-      if (closest.wall.isMatte) continue;
+      // Matte tiles dampen pulse range (no corner bounce); wide scan also skips bounce
+      if (closest.wall.isMatte || !allowBounce) continue;
 
       // Corner bounce reflection
       const dot = dx * closest.nx + dy * closest.ny;
