@@ -116,6 +116,7 @@ let alertTimer = 0;
 const pulses = [];
 const directionalPings = [];
 const memoryTrail = [];
+const particles = [];
 let trailSampleTimer = 0;
 const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
@@ -344,7 +345,38 @@ function loadLevel(index) {
   pulses.length = 0;
   directionalPings.length = 0;
   memoryTrail.length = 0;
+  particles.length = 0;
   trailSampleTimer = 0;
+}
+
+function spawnSparks(x, y, color, count = 6, speed = 90) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = speed * (0.4 + Math.random() * 0.8);
+    particles.push({
+      type: "spark",
+      x,
+      y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      life: 0.25 + Math.random() * 0.2,
+      maxLife: 0.45,
+      color,
+    });
+  }
+}
+
+function spawnRipple(x, y, color, maxRadius = 26) {
+  particles.push({
+    type: "ripple",
+    x,
+    y,
+    radius: 2,
+    maxRadius,
+    life: 0.35,
+    maxLife: 0.35,
+    color,
+  });
 }
 
 function raycastRectWithNormal(ox, oy, dx, dy, rect) {
@@ -380,8 +412,12 @@ function raycastRectWithNormal(ox, oy, dx, dy, rect) {
   return { dist, nx, ny };
 }
 
-function triggerSensorAlert() {
+function triggerSensorAlert(x, y) {
   alertTimer = 0.85;
+  if (x !== undefined && y !== undefined) {
+    spawnSparks(x, y, "#fc8181", 16, 150);
+    spawnRipple(x, y, "#fc8181", 55);
+  }
 }
 
 function checkPulseSensorTrigger(ox, oy) {
@@ -389,7 +425,7 @@ function checkPulseSensorTrigger(ox, oy) {
     const dist = Math.hypot(sensor.x - ox, sensor.y - oy);
     if (dist <= sensor.detectRadius * 1.35) {
       sensor.alpha = 1;
-      triggerSensorAlert();
+      triggerSensorAlert(sensor.x, sensor.y);
       return;
     }
   }
@@ -430,6 +466,7 @@ function emitDirectionalPing(ox, oy, targetX, targetY, isWideScan = false) {
     if (closest.wall) {
       closest.wall.alpha = 1;
       closest.wall.memoryAlpha = 1;
+      spawnSparks(hitX, hitY, "#f6ad55", 4, 70);
       if (!closest.wall.isMatte) {
         playEchoSound(closest.dist);
       }
@@ -535,6 +572,24 @@ function resolveCircleRectCollision(circle, rect) {
 }
 
 function update(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    if (p.type === "spark") {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.92;
+      p.vy *= 0.92;
+    } else if (p.type === "ripple") {
+      const progress = 1 - p.life / p.maxLife;
+      p.radius = 2 + (p.maxRadius - 2) * progress;
+    }
+  }
+
   if (alertTimer > 0) {
     alertTimer -= dt;
     if (alertTimer <= 0) {
@@ -662,7 +717,7 @@ function update(dt) {
     const distToPlayer = Math.hypot(player.x - sensor.x, player.y - sensor.y);
     if (isMovingFast && distToPlayer <= sensor.detectRadius) {
       sensor.alpha = 1;
-      triggerSensorAlert();
+      triggerSensorAlert(sensor.x, sensor.y);
       return;
     }
   }
@@ -697,6 +752,7 @@ function update(dt) {
         if (nowMs - pulse.lastEchoTime > 65) {
           pulse.lastEchoTime = nowMs;
           playEchoSound(hit.dist);
+          spawnRipple(hit.x, hit.y, "#4fd1c5", 18);
         }
       }
     }
@@ -797,6 +853,25 @@ function draw() {
     ctx.lineWidth = 2;
     ctx.fillRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
     ctx.strokeRect(exitZone.x, exitZone.y, exitZone.w, exitZone.h);
+  }
+
+  // Draw spark and ripple particles
+  for (const p of particles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    if (p.type === "spark") {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = alpha;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+      ctx.globalAlpha = 1;
+    } else if (p.type === "ripple") {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
   }
 
   // Draw patrol sensors when revealed
