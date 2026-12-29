@@ -58,6 +58,7 @@ const levels = [
       { x: 300, y: 460, w: 300, h: 24 },
       { x: 580, y: 120, w: 24, h: 220 },
       { x: 580, y: 340, w: 24, h: 120, isGate: true, gatePeriod: 4.0, gateOpenRatio: 0.45, gateTimer: 0 },
+      { x: 204, y: 260, w: 96, h: 24, isMatte: true },
     ],
   },
   {
@@ -113,6 +114,7 @@ const PULSE_SPEED = 360; // pixels per second
 const PULSE_MAX_RADIUS = 520;
 const RAY_COUNT = 120;
 const WALL_FADE_SPEED = 0.45; // alpha lost per second
+const MATTE_FADE_SPEED = 1.35; // matte tiles fade faster than normal walls
 const PULSE_COOLDOWN_DURATION = 1.8; // seconds
 const PING_COOLDOWN_DURATION = 1.5; // seconds
 const PING_RANGE = 420;
@@ -241,6 +243,12 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (currentLevelIndex + 1 < levels.length) {
       loadLevel(currentLevelIndex + 1);
+    } else if (wall.isMatte) {
+      ctx.fillStyle = `rgba(113, 128, 150, ${wall.alpha * 0.25})`;
+      ctx.strokeStyle = `rgba(160, 174, 192, ${wall.alpha * 0.6})`;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
     } else {
       loadLevel(0);
     }
@@ -382,7 +390,12 @@ function emitDirectionalPing(ox, oy, targetX, targetY) {
 
     if (closest.wall) {
       closest.wall.alpha = 1;
-      playEchoSound(closest.dist);
+      if (!closest.wall.isMatte) {
+        playEchoSound(closest.dist);
+      }
+
+      // Matte tiles dampen pulse range (no corner bounce)
+      if (closest.wall.isMatte) continue;
 
       // Corner bounce reflection
       const dot = dx * closest.nx + dy * closest.ny;
@@ -485,7 +498,13 @@ function update(dt) {
     if (winTimer <= 0) {
       if (currentLevelIndex + 1 < levels.length) {
         loadLevel(currentLevelIndex + 1);
-      } else {
+      } else if (wall.isMatte) {
+      ctx.fillStyle = `rgba(113, 128, 150, ${wall.alpha * 0.25})`;
+      ctx.strokeStyle = `rgba(160, 174, 192, ${wall.alpha * 0.6})`;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    } else {
         loadLevel(0);
       }
     }
@@ -533,7 +552,8 @@ function update(dt) {
       resolveCircleRectCollision(player, wall);
     }
     if (wall.alpha > 0) {
-      wall.alpha = Math.max(0, wall.alpha - WALL_FADE_SPEED * dt);
+      const fadeSpeed = wall.isMatte ? MATTE_FADE_SPEED : WALL_FADE_SPEED;
+      wall.alpha = Math.max(0, wall.alpha - fadeSpeed * dt);
     }
   }
 
@@ -599,13 +619,25 @@ function draw() {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
         ctx.restore();
-      } else {
+      } else if (wall.isMatte) {
+      ctx.fillStyle = `rgba(113, 128, 150, ${wall.alpha * 0.25})`;
+      ctx.strokeStyle = `rgba(160, 174, 192, ${wall.alpha * 0.6})`;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+    } else {
         ctx.fillStyle = `rgba(246, 173, 85, ${wall.alpha * 0.35})`;
         ctx.strokeStyle = `rgba(246, 173, 85, ${wall.alpha * 0.9})`;
         ctx.lineWidth = 1.5;
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
         ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
       }
+    } else if (wall.isMatte) {
+      ctx.fillStyle = `rgba(113, 128, 150, ${wall.alpha * 0.25})`;
+      ctx.strokeStyle = `rgba(160, 174, 192, ${wall.alpha * 0.6})`;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
     } else {
       ctx.fillStyle = `rgba(79, 209, 197, ${wall.alpha * 0.28})`;
       ctx.strokeStyle = `rgba(79, 209, 197, ${wall.alpha * 0.85})`;
